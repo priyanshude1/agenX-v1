@@ -1,0 +1,6 @@
+# Local: plain HTTP on :80 inside the container, published as localhost:8080.
+# Stage 4 replaces ":80" with the real domain, and Caddy then gets a TLS
+# certificate automatically.
+:80 {
+	reverse_proxy api:8000
+}

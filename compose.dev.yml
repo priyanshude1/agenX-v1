@@ -1,0 +1,10 @@
+# Local-only override: publishes Postgres and Redis on loopback so tests on the
+# host can reach them. Never used in production.
+#   docker compose -f compose.yml -f compose.dev.yml up -d postgres redis
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"
