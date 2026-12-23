@@ -8,8 +8,6 @@ Two database logins are used on purpose:
 """
 
 import os
-import subprocess
-import sys
 import uuid
 from collections.abc import AsyncIterator
 
@@ -24,12 +22,6 @@ INSERT_USAGE = text(
     "INSERT INTO llm_usage (user_id, module, model, input_tokens, output_tokens, cost_usd) "
     "VALUES (:uid, 'test', 'haiku', 10, 5, 0.0001)"
 )
-
-
-@pytest.fixture(scope="module", autouse=True)
-def schema() -> None:
-    """Make sure the database has the latest tables before these tests run."""
-    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=True)  # noqa: S603
 
 
 @pytest.fixture

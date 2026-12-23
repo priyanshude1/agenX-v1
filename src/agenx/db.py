@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from uuid import UUID
 
@@ -38,7 +38,7 @@ async def get_session() -> AsyncIterator[AsyncSession]:
 
 
 @asynccontextmanager
-async def user_session(user_id: UUID) -> AsyncIterator[AsyncSession]:
+async def user_session(user_id: UUID) -> AsyncGenerator[AsyncSession]:
     """A session already scoped to one user: the way to touch user data.
 
     Opens a transaction, announces the user to Postgres, hands the session
