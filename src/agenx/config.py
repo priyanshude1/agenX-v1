@@ -12,7 +12,12 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # Two logins to the same database:
+    #  database_url:     the OWNER (superuser). Used only by migrations, which must create tables.
+    #  app_database_url: the limited "agenx_app" login. Used by the API and worker, and the one
+    #                    row-level security applies to.
     database_url: str  # postgresql+asyncpg://user:pass@host:5432/db
+    app_database_url: str
     redis_url: str  # redis://host:6379/0
     log_level: str = "INFO"
     environment: str = "local"
