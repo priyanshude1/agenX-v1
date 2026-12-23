@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 # Only these extra fields may appear in a log line. Message bodies, mail text
 # and other personal content are never passed through logging.
-_ALLOWED_EXTRA = {"user_hash", "module", "trace_id", "request_id", "path", "status", "ms"}
+_ALLOWED_EXTRA = {"user_hash", "app_module", "trace_id", "request_id", "path", "status", "ms"}
 
 
 class JsonFormatter(logging.Formatter):
