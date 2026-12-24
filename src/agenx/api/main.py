@@ -7,7 +7,9 @@ from fastapi import Depends, FastAPI, Response
 from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.middleware.sessions import SessionMiddleware
 
+from agenx.api.auth import router as auth_router
 from agenx.config import get_settings
 from agenx.db import dispose_engine, get_session
 from agenx.keys import HEARTBEAT_KEY
@@ -29,6 +31,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="agenX", lifespan=lifespan)
+
+_settings = get_settings()
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=_settings.session_secret.get_secret_value(),
+    max_age=14 * 24 * 3600,  # stay signed in for two weeks
+    same_site="lax",  # sent on link clicks and Google's redirect back, not cross-site POSTs
+    https_only=_settings.public_base_url.startswith("https://"),  # "secure" flag once on https
+)
+app.include_router(auth_router)
 
 
 @app.get("/ping-db")

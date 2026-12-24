@@ -13,6 +13,9 @@ dependencies = [
     "arq>=0.26",
     "redis>=5.2",
     "anthropic>=2.25.0",
+    "authlib>=1.10.0",
+    "itsdangerous>=2.2.0",
+    "httpx>=0.29.0",
 ]
 
 [dependency-groups]

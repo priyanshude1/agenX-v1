@@ -14,6 +14,9 @@ os.environ.setdefault("APP_DB_PASSWORD", "dev-only-app-password")
 os.environ.setdefault(
     "APP_DATABASE_URL", "postgresql+asyncpg://agenx_app:dev-only-app-password@127.0.0.1:5432/agenx"
 )
+os.environ.setdefault("SESSION_SECRET", "test-only-session-secret")
+os.environ.setdefault("GOOGLE_CLIENT_ID", "test-client-id.apps.googleusercontent.com")
+os.environ.setdefault("GOOGLE_CLIENT_SECRET", "test-only-client-secret")
 
 
 @pytest.fixture(scope="session", autouse=True)

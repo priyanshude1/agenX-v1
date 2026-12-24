@@ -24,6 +24,17 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     environment: str = "local"
 
+    # Signs the session cookie. Required: without it anyone could forge a login cookie.
+    # Generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"
+    session_secret: SecretStr
+    # The address browsers use to reach the app. Google redirects back to it, and an
+    # https:// value turns on the cookie's "secure" flag.
+    public_base_url: str = "http://localhost:8080"
+    # Google sign-in (from a Google Cloud OAuth client). Optional so the rest of the
+    # app starts without it; /auth/login answers 503 until both are set.
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+
     # Optional at startup (the API and worker don't all need the model), but
     # build_llm_wrapper() refuses to run without it. SecretStr keeps the key out
     # of repr(), logs and tracebacks; read it with .get_secret_value().
