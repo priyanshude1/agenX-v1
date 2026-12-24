@@ -1,8 +1,12 @@
 import os
 import subprocess
 import sys
+import uuid
+from collections.abc import AsyncIterator
 
 import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 # Tests run on the host against the loopback-published services (compose.dev.yml
 # locally, service containers in CI). Set before any agenx import reads settings.
@@ -26,3 +30,30 @@ def migrated_database() -> None:
     CI starts with an empty database, so no test may assume tables or roles exist.
     """
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=True)  # noqa: S603
+
+
+@pytest.fixture(autouse=True)
+async def _reset_app_engine() -> AsyncIterator[None]:
+    """Each test has its own event loop, so the app's pooled connections can't carry over."""
+    yield
+    from agenx.db import dispose_engine
+
+    await dispose_engine()
+
+
+@pytest.fixture
+async def users() -> AsyncIterator[tuple[uuid.UUID, uuid.UUID]]:
+    """Two fresh users (created as the owner, removed afterwards with everything of theirs)."""
+    engine: AsyncEngine = create_async_engine(os.environ["DATABASE_URL"])
+    ids: list[uuid.UUID] = []
+    async with engine.begin() as conn:
+        for name in ("a", "b"):
+            row = await conn.execute(
+                text("INSERT INTO users (google_sub, email) VALUES (:s, :e) RETURNING id"),
+                {"s": f"sub-{name}-{uuid.uuid4()}", "e": f"{name}@example.test"},
+            )
+            ids.append(row.scalar_one())
+    yield ids[0], ids[1]
+    async with engine.begin() as conn:
+        await conn.execute(text("DELETE FROM users WHERE id = ANY(:ids)"), {"ids": ids})
+    await engine.dispose()
