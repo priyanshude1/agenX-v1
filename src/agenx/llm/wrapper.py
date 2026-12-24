@@ -2,7 +2,7 @@
 
 Every model call in the platform goes through LLMWrapper.call(). It:
   1. picks the model (Haiku by default; Sonnet only for a named hard step),
-  2. refuses if the user has hit their daily cap,
+  2. refuses if the user hit their daily cap or the platform hit its monthly cap,
   3. calls the provider,
   4. prices the call and records it in llm_usage.
 
@@ -29,6 +29,10 @@ SPENT_TODAY = text(
     "SELECT COALESCE(SUM(cost_usd), 0) FROM llm_usage "
     "WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
 )
+
+# Platform-wide spend this month. The app cannot read other users' rows, so this goes
+# through a SECURITY DEFINER function (migration 0003) that returns just the total.
+GLOBAL_SPENT_THIS_MONTH = text("SELECT global_spend_this_month()")
 
 RECORD_USAGE = text(
     "INSERT INTO llm_usage "
@@ -72,14 +76,33 @@ class BudgetExceeded(AgenxError):
         self.cap = cap
 
 
+class GlobalBudgetExceeded(BudgetExceeded):
+    """The whole platform's monthly budget is used up, so every user is refused."""
+
+    user_message = "The AI budget for this month has been used up. It resets on the 1st (UTC)."
+
+    def __init__(self, spent: Decimal, cap: Decimal) -> None:
+        AgenxError.__init__(self, f"global monthly cap reached: spent {spent} of {cap}")
+        self.spent = spent
+        self.cap = cap
+
+
 class LLMProviderError(AgenxError):
     """The model provider failed (down, timeout, rejected). Nothing was charged or recorded."""
 
 
 class LLMWrapper:
-    def __init__(self, provider: LLMProvider, *, user_daily_cap_usd: Decimal) -> None:
+    def __init__(
+        self,
+        provider: LLMProvider,
+        *,
+        user_daily_cap_usd: Decimal,
+        global_monthly_cap_usd: Decimal,
+    ) -> None:
+        # Both caps are required on purpose: a forgotten cap would mean "no limit".
         self._provider = provider
         self._user_daily_cap = user_daily_cap_usd
+        self._global_monthly_cap = global_monthly_cap_usd
 
     async def call(
         self,
@@ -96,11 +119,14 @@ class LLMWrapper:
         if hard_step:
             log.info("sonnet requested", extra={"app_module": module, "trace_id": trace_id})
 
-        # 2. Cap check, in its own short transaction. The slow provider call below
+        # 2. Cap checks, in one short transaction. The slow provider call below
         #    must NOT happen inside a transaction: it would hold a database
         #    connection open for the whole (possibly 20 s) wait.
         async with user_session(user_id) as session:
             spent: Decimal = (await session.execute(SPENT_TODAY)).scalar_one()
+            global_spent: Decimal = (await session.execute(GLOBAL_SPENT_THIS_MONTH)).scalar_one()
+        if global_spent >= self._global_monthly_cap:
+            raise GlobalBudgetExceeded(global_spent, self._global_monthly_cap)
         if spent >= self._user_daily_cap:
             raise BudgetExceeded(spent, self._user_daily_cap)
 

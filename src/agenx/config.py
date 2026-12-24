@@ -1,5 +1,7 @@
+from decimal import Decimal
 from functools import lru_cache
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,6 +23,14 @@ class Settings(BaseSettings):
     redis_url: str  # redis://host:6379/0
     log_level: str = "INFO"
     environment: str = "local"
+
+    # Optional at startup (the API and worker don't all need the model), but
+    # build_llm_wrapper() refuses to run without it. SecretStr keeps the key out
+    # of repr(), logs and tracebacks; read it with .get_secret_value().
+    anthropic_api_key: SecretStr | None = None
+    # Spend caps in US dollars (see the usage wrapper).
+    user_daily_cap_usd: Decimal = Decimal("0.50")
+    global_monthly_cap_usd: Decimal = Decimal("8")
 
 
 @lru_cache

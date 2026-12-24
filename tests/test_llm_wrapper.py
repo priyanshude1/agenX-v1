@@ -14,7 +14,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from agenx.db import dispose_engine, user_session
 from agenx.llm.pricing import HAIKU, SONNET, UnknownModelError, compute_cost
-from agenx.llm.wrapper import BudgetExceeded, LLMProviderError, LLMWrapper, ProviderResult
+from agenx.llm.wrapper import (
+    BudgetExceeded,
+    GlobalBudgetExceeded,
+    LLMProviderError,
+    LLMWrapper,
+    ProviderResult,
+)
 
 # ---------------------------------------------------------------- pricing ----
 
@@ -92,12 +98,19 @@ async def usage_rows(user_id: uuid.UUID) -> list[tuple[str, int, int, Decimal]]:
 
 BIG_CAP = Decimal("100")
 
+
+def make_llm(
+    provider: FakeProvider, user_cap: Decimal = BIG_CAP, global_cap: Decimal = BIG_CAP
+) -> LLMWrapper:
+    return LLMWrapper(provider, user_daily_cap_usd=user_cap, global_monthly_cap_usd=global_cap)
+
+
 # ------------------------------------------------------------------ tests ----
 
 
 async def test_call_is_recorded_with_its_cost(users: tuple[uuid.UUID, uuid.UUID]) -> None:
     a, _ = users
-    llm = LLMWrapper(FakeProvider(1000, 500), user_daily_cap_usd=BIG_CAP)
+    llm = make_llm(FakeProvider(1000, 500))
     result = await llm.call(user_id=a, module="test", prompt="hi")
     assert result.text == "ok"
     assert await usage_rows(a) == [(HAIKU, 1000, 500, Decimal("0.000350"))]
@@ -108,7 +121,7 @@ async def test_default_model_is_haiku_and_sonnet_needs_a_named_hard_step(
 ) -> None:
     a, _ = users
     provider = FakeProvider()
-    llm = LLMWrapper(provider, user_daily_cap_usd=BIG_CAP)
+    llm = make_llm(provider)
     await llm.call(user_id=a, module="test", prompt="easy")
     await llm.call(user_id=a, module="test", prompt="hard", hard_step="grounding_critic")
     assert provider.models_called == [HAIKU, SONNET]
@@ -120,7 +133,7 @@ async def test_cap_refuses_the_next_call_and_never_reaches_the_provider(
     """The stage 1 exit test: the cap refuses the next call."""
     a, _ = users
     provider = FakeProvider(1000, 500)  # each call costs 0.00035
-    llm = LLMWrapper(provider, user_daily_cap_usd=Decimal("0.0003"))
+    llm = make_llm(provider, user_cap=Decimal("0.0003"))
     await llm.call(user_id=a, module="test", prompt="first")  # 0 spent so far: allowed
     with pytest.raises(BudgetExceeded) as err:
         await llm.call(user_id=a, module="test", prompt="second")  # 0.00035 >= 0.0003
@@ -130,7 +143,7 @@ async def test_cap_refuses_the_next_call_and_never_reaches_the_provider(
 
 async def test_cap_is_per_user(users: tuple[uuid.UUID, uuid.UUID]) -> None:
     a, b = users
-    llm = LLMWrapper(FakeProvider(1000, 500), user_daily_cap_usd=Decimal("0.0003"))
+    llm = make_llm(FakeProvider(1000, 500), user_cap=Decimal("0.0003"))
     await llm.call(user_id=a, module="test", prompt="a uses up the cap")
     with pytest.raises(BudgetExceeded):
         await llm.call(user_id=a, module="test", prompt="a is refused")
@@ -141,7 +154,35 @@ async def test_provider_failure_is_typed_and_costs_nothing(
     users: tuple[uuid.UUID, uuid.UUID],
 ) -> None:
     a, _ = users
-    llm = LLMWrapper(FakeProvider(fail=True), user_daily_cap_usd=BIG_CAP)
+    llm = make_llm(FakeProvider(fail=True))
     with pytest.raises(LLMProviderError):
         await llm.call(user_id=a, module="test", prompt="hi")
     assert await usage_rows(a) == []
+
+
+async def test_global_monthly_cap_stops_everyone(users: tuple[uuid.UUID, uuid.UUID]) -> None:
+    """User a spends the platform's whole budget; user b, who spent nothing, is refused too."""
+    a, b = users
+    provider = FakeProvider(1000, 500)  # each call costs 0.00035
+    llm = make_llm(provider, global_cap=Decimal("0.0003"))
+    await llm.call(user_id=a, module="test", prompt="a spends the platform budget")
+    with pytest.raises(GlobalBudgetExceeded) as err:
+        await llm.call(user_id=b, module="test", prompt="b is refused although b spent nothing")
+    assert len(provider.models_called) == 1
+    assert "daily" not in err.value.user_message.lower()  # it is not the user's own cap
+    assert await usage_rows(b) == []
+
+
+async def test_global_total_is_visible_to_the_app_but_other_rows_still_are_not(
+    users: tuple[uuid.UUID, uuid.UUID],
+) -> None:
+    """The helper function sees every user's spend; a plain query still sees only your own."""
+    a, b = users
+    llm = make_llm(FakeProvider(1000, 500))
+    await llm.call(user_id=a, module="test", prompt="x")
+    await llm.call(user_id=b, module="test", prompt="y")
+    async with user_session(a) as session:
+        total = (await session.execute(text("SELECT global_spend_this_month()"))).scalar_one()
+        own = (await session.execute(text("SELECT SUM(cost_usd) FROM llm_usage"))).scalar_one()
+    assert total == Decimal("0.000700")  # a + b
+    assert own == Decimal("0.000350")  # only a
