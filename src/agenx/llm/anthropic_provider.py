@@ -10,7 +10,8 @@ from anthropic import AsyncAnthropic
 
 from agenx.config import Settings
 from agenx.llm.pricing import HAIKU, SONNET
-from agenx.llm.wrapper import LLMProviderError, LLMWrapper, ProviderResult
+from agenx.llm.tracing import TracedProvider, build_tracing_client
+from agenx.llm.wrapper import LLMProvider, LLMProviderError, LLMWrapper, ProviderResult
 
 # How hard each model thinks. Thinking tokens are billed as output tokens, so this
 # is a cost lever as much as a quality one. Haiku does the routine work; Sonnet is
@@ -55,8 +56,16 @@ def build_llm_wrapper(settings: Settings) -> LLMWrapper:
     """Production wiring: the real provider plus the configured caps."""
     if settings.anthropic_api_key is None:
         raise RuntimeError("ANTHROPIC_API_KEY is not set; the LLM wrapper cannot be built")
+    provider: LLMProvider = AnthropicProvider.from_api_key(
+        settings.anthropic_api_key.get_secret_value()
+    )
+    tracing_client = build_tracing_client(settings)  # None unless LANGSMITH_TRACING=true
+    if tracing_client is not None:
+        provider = TracedProvider(
+            provider, client=tracing_client, project=settings.langsmith_project
+        )
     return LLMWrapper(
-        AnthropicProvider.from_api_key(settings.anthropic_api_key.get_secret_value()),
+        provider,
         user_daily_cap_usd=settings.user_daily_cap_usd,
         global_monthly_cap_usd=settings.global_monthly_cap_usd,
     )

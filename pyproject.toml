@@ -17,6 +17,8 @@ dependencies = [
     "itsdangerous>=2.2.0",
     "httpx>=0.29.0",
     "aiogram>=3.34.0",
+    "cryptography>=51.0.1",
+    "langsmith>=0.18.3",
 ]
 
 [dependency-groups]

@@ -35,6 +35,17 @@ class Settings(BaseSettings):
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
 
+    # Optional LangSmith tracing of model calls (see agenx.llm.tracing). Off by default, and
+    # even when on, prompt and answer text stay local unless langsmith_send_content is set.
+    langsmith_tracing: bool = False
+    langsmith_api_key: SecretStr | None = None
+    langsmith_project: str = "agenx"
+    langsmith_send_content: bool = False
+
+    # Encrypts stored OAuth refresh tokens (Fernet key; several may be listed, comma-separated,
+    # newest first, to rotate). Optional at startup; build_cipher() refuses to run without it.
+    token_encryption_key: SecretStr | None = None
+
     # From @BotFather. Optional so the API starts without it; the bot refuses to run without it.
     telegram_bot_token: SecretStr | None = None
 
