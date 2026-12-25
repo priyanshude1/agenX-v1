@@ -8,16 +8,19 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
-# Tests run on the host against the loopback-published services (compose.dev.yml
-# locally, service containers in CI). Set before any agenx import reads settings.
-os.environ.setdefault(
-    "DATABASE_URL", "postgresql+asyncpg://agenx:dev-only-password@127.0.0.1:5432/agenx"
+# Tests run against a THROWAWAY Postgres (service "postgres-test" in compose.dev.yml, a
+# service container in CI) on port 5433, never the dev database on 5432: the migration test
+# drops every table. These are assigned, not setdefault, on purpose: a variable in your
+# shell or a line in .env must not be able to point the tests at real data.
+# Set before any agenx import reads settings.
+os.environ["DATABASE_URL"] = (
+    "postgresql+asyncpg://agenx:dev-only-password@127.0.0.1:5433/agenx_test"
 )
-os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:6379/0")
-os.environ.setdefault("APP_DB_PASSWORD", "dev-only-app-password")
-os.environ.setdefault(
-    "APP_DATABASE_URL", "postgresql+asyncpg://agenx_app:dev-only-app-password@127.0.0.1:5432/agenx"
+os.environ["APP_DB_PASSWORD"] = "dev-only-app-password"  # noqa: S105 (throwaway test value)
+os.environ["APP_DATABASE_URL"] = (
+    "postgresql+asyncpg://agenx_app:dev-only-app-password@127.0.0.1:5433/agenx_test"
 )
+os.environ["REDIS_URL"] = "redis://127.0.0.1:6379/15"  # dev data lives in database 0
 os.environ.setdefault("SESSION_SECRET", "test-only-session-secret")
 os.environ.setdefault("GOOGLE_CLIENT_ID", "test-client-id.apps.googleusercontent.com")
 os.environ.setdefault("GOOGLE_CLIENT_SECRET", "test-only-client-secret")

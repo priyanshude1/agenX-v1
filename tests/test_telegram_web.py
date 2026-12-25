@@ -19,13 +19,6 @@ from agenx.api.auth import GoogleIdentity, get_google_identity
 from agenx.api.main import app
 from agenx.bot.logic import LINKED_OK, NOT_LINKED, UNLINKED, AttemptLimiter
 from agenx.bot.runner import answer
-from agenx.db import dispose_engine
-
-
-@pytest.fixture(autouse=True)
-async def reset_app_engine() -> AsyncIterator[None]:
-    yield
-    await dispose_engine()
 
 
 @pytest.fixture

@@ -14,14 +14,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
-from agenx.db import dispose_engine, user_session
+from agenx.db import user_session
 from agenx.users import login_user
-
-
-@pytest.fixture(autouse=True)
-async def reset_app_engine() -> AsyncIterator[None]:
-    yield
-    await dispose_engine()
 
 
 @pytest.fixture

@@ -1,7 +1,25 @@
 # Local-only override: publishes Postgres and Redis on loopback so tests on the
 # host can reach them. Never used in production.
-#   docker compose -f compose.yml -f compose.dev.yml up -d postgres redis
+#   docker compose -f compose.yml -f compose.dev.yml up -d postgres redis postgres-test
 services:
+  # A second, disposable Postgres only for pytest (port 5433). Its data lives in memory
+  # (tmpfs), so it starts empty every time and can never hold, or lose, real data.
+  postgres-test:
+    image: pgvector/pgvector:0.8.0-pg17
+    environment:
+      POSTGRES_USER: agenx
+      POSTGRES_PASSWORD: dev-only-password
+      POSTGRES_DB: agenx_test
+    ports:
+      - "127.0.0.1:5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agenx -d agenx_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   postgres:
     ports:
       - "127.0.0.1:5432:5432"

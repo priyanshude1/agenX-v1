@@ -3,16 +3,13 @@
 A FakeProvider stands in for the real model API, so these tests cost nothing.
 """
 
-import os
 import uuid
-from collections.abc import AsyncIterator
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
-from agenx.db import dispose_engine, user_session
+from agenx.db import user_session
 from agenx.llm.pricing import HAIKU, SONNET, UnknownModelError, compute_cost
 from agenx.llm.wrapper import (
     BudgetExceeded,
@@ -63,29 +60,6 @@ class FakeProvider:
         return ProviderResult(
             text="ok", input_tokens=self.input_tokens, output_tokens=self.output_tokens
         )
-
-
-@pytest.fixture(autouse=True)
-async def reset_app_engine() -> AsyncIterator[None]:
-    yield
-    await dispose_engine()
-
-
-@pytest.fixture
-async def users() -> AsyncIterator[tuple[uuid.UUID, uuid.UUID]]:
-    engine: AsyncEngine = create_async_engine(os.environ["DATABASE_URL"])
-    ids: list[uuid.UUID] = []
-    async with engine.begin() as conn:
-        for name in ("a", "b"):
-            row = await conn.execute(
-                text("INSERT INTO users (google_sub, email) VALUES (:s, :e) RETURNING id"),
-                {"s": f"sub-{name}-{uuid.uuid4()}", "e": f"{name}@example.test"},
-            )
-            ids.append(row.scalar_one())
-    yield ids[0], ids[1]
-    async with engine.begin() as conn:
-        await conn.execute(text("DELETE FROM users WHERE id = ANY(:ids)"), {"ids": ids})
-    await engine.dispose()
 
 
 async def usage_rows(user_id: uuid.UUID) -> list[tuple[str, int, int, Decimal]]:

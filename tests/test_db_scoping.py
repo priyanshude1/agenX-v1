@@ -12,14 +12,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
-from agenx.db import dispose_engine, get_session, user_session
-
-
-@pytest.fixture(autouse=True)
-async def reset_app_engine() -> AsyncIterator[None]:
-    """agenx.db keeps one global engine; close it after each test (each test has its own loop)."""
-    yield
-    await dispose_engine()
+from agenx.db import get_session, user_session
 
 
 @pytest.fixture

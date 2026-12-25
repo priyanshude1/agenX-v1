@@ -1,39 +1,13 @@
 """The audit log: who did what. Private per user, append-only, and atomic with the action."""
 
-import os
 import uuid
-from collections.abc import AsyncIterator
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from agenx.audit import record_audit
-from agenx.db import dispose_engine, user_session
-
-
-@pytest.fixture(autouse=True)
-async def reset_app_engine() -> AsyncIterator[None]:
-    yield
-    await dispose_engine()
-
-
-@pytest.fixture
-async def users() -> AsyncIterator[tuple[uuid.UUID, uuid.UUID]]:
-    engine: AsyncEngine = create_async_engine(os.environ["DATABASE_URL"])
-    ids: list[uuid.UUID] = []
-    async with engine.begin() as conn:
-        for name in ("a", "b"):
-            row = await conn.execute(
-                text("INSERT INTO users (google_sub, email) VALUES (:s, :e) RETURNING id"),
-                {"s": f"sub-{name}-{uuid.uuid4()}", "e": f"{name}@example.test"},
-            )
-            ids.append(row.scalar_one())
-    yield ids[0], ids[1]
-    async with engine.begin() as conn:
-        await conn.execute(text("DELETE FROM users WHERE id = ANY(:ids)"), {"ids": ids})
-    await engine.dispose()
+from agenx.db import user_session
 
 
 async def my_audit_rows(user_id: uuid.UUID) -> list[tuple[str, str | None, dict[str, object]]]:
