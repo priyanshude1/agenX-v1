@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
 
+    # From @BotFather. Optional so the API starts without it; the bot refuses to run without it.
+    telegram_bot_token: SecretStr | None = None
+
     # Optional at startup (the API and worker don't all need the model), but
     # build_llm_wrapper() refuses to run without it. SecretStr keeps the key out
     # of repr(), logs and tracebacks; read it with .get_secret_value().

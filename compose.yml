@@ -51,6 +51,12 @@ services:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
 
+  bot:
+    <<: *app
+    command: python -m agenx.bot.runner
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
   caddy:
     image: caddy:2.9-alpine
     ports:

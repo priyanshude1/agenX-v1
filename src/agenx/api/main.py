@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.middleware.sessions import SessionMiddleware
 
 from agenx.api.auth import router as auth_router
+from agenx.api.telegram import router as telegram_router
 from agenx.config import get_settings
 from agenx.db import dispose_engine, get_session
 from agenx.keys import HEARTBEAT_KEY
@@ -41,6 +42,7 @@ app.add_middleware(
     https_only=_settings.public_base_url.startswith("https://"),  # "secure" flag once on https
 )
 app.include_router(auth_router)
+app.include_router(telegram_router)
 
 
 @app.get("/ping-db")
