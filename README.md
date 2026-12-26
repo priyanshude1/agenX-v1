@@ -1,8 +1,8 @@
 # agenX
 
-A multi-user personal AI platform: expense tracking, capture and Gmail, a study helper and a job manager, behind one Telegram bot and one web dashboard. Full design in `Personal_AI_Platform_Build_Specification.md`.
+A multi-user personal AI platform: expense tracking, capture and Gmail, a study helper and a job manager, behind one Telegram bot and one web dashboard. Full design in `docs/specs/platform-build-spec.md`, job module requirements in `docs/specs/job-manager-requirements.md`, current progress in `docs/STATUS.md`.
 
-Status: stage 0 (skeleton). Nothing functional yet.
+Status: stage 1 (core) is code complete. See `docs/STATUS.md`.
 
 ## Run locally
 
