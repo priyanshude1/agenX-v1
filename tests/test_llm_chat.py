@@ -6,6 +6,7 @@ provider stands in for the model API, so these tests cost nothing.
 
 import uuid
 from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -13,6 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from agenx.db import user_session
+from agenx.llm.anthropic_provider import AnthropicProvider
 from agenx.llm.pricing import HAIKU, SONNET
 from agenx.llm.wrapper import (
     BudgetExceeded,
@@ -224,3 +226,82 @@ async def test_a_provider_without_chat_is_refused_clearly(
     a, _ = users
     with pytest.raises(LLMProviderError, match="chat"):
         await make_llm(CompleteOnlyProvider()).chat(user_id=a, module="test", messages=USER_TURN)
+
+
+# ------------------------------------- AnthropicProvider.chat() against a fake client ----
+
+
+def _block(kind: str, **fields: Any) -> SimpleNamespace:
+    return SimpleNamespace(type=kind, **fields)
+
+
+def _sdk_reply(*blocks: SimpleNamespace, stop: str = "end_turn") -> SimpleNamespace:
+    return SimpleNamespace(
+        content=list(blocks),
+        usage=SimpleNamespace(input_tokens=11, output_tokens=5),
+        stop_reason=stop,
+    )
+
+
+class FakeSdkClient:
+    def __init__(self, response: Any) -> None:
+        self.sent: dict[str, Any] = {}
+        self.messages = SimpleNamespace(create=self._create)
+        self._response = response
+
+    async def _create(self, **kwargs: Any) -> Any:
+        self.sent = kwargs
+        return self._response
+
+
+SEARCH_TOOL = ToolSpec(
+    name="search_facts",
+    description="Search",
+    input_schema={"type": "object", "properties": {"query": {"type": "string"}}},
+)
+
+
+async def _provider_chat(client: FakeSdkClient, **overrides: Any) -> ChatProviderResult:
+    args: dict[str, Any] = {
+        "model": HAIKU,
+        "messages": USER_TURN,
+        "system": None,
+        "tools": (),
+        "forced_tool": None,
+        "max_tokens": 100,
+    }
+    return await AnthropicProvider(client).chat(**{**args, **overrides})  # type: ignore[arg-type]
+
+
+async def test_provider_sends_tools_and_forced_tool_choice() -> None:
+    reply = _sdk_reply(_block("tool_use", id="t1", name="search_facts", input={"query": "x"}))
+    client = FakeSdkClient(reply)
+    await _provider_chat(
+        client, tools=(SEARCH_TOOL,), forced_tool="search_facts", system="be brief"
+    )
+    assert client.sent["tools"] == [
+        {
+            "name": "search_facts",
+            "description": "Search",
+            "input_schema": SEARCH_TOOL.input_schema,
+        }
+    ]
+    assert client.sent["tool_choice"] == {"type": "tool", "name": "search_facts"}
+    assert client.sent["system"] == "be brief"
+    assert client.sent["messages"] == USER_TURN
+
+
+async def test_provider_tool_only_reply_gives_a_tool_call_and_empty_text() -> None:
+    reply = _sdk_reply(
+        _block("tool_use", id="t1", name="search_facts", input={"query": "x"}), stop="tool_use"
+    )
+    result = await _provider_chat(FakeSdkClient(reply), tools=(SEARCH_TOOL,))
+    assert result.text == ""
+    assert result.tool_calls == (ToolCall(id="t1", name="search_facts", arguments={"query": "x"}),)
+    assert result.stop_reason == "tool_use"
+    assert (result.input_tokens, result.output_tokens) == (11, 5)
+
+
+async def test_provider_chat_refusal_is_an_error() -> None:
+    with pytest.raises(LLMProviderError):
+        await _provider_chat(FakeSdkClient(_sdk_reply(stop="refusal")))

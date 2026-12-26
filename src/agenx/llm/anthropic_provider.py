@@ -4,14 +4,22 @@ This is the only file that imports the SDK. Everything else reaches the model
 through LLMWrapper, so the cap and the usage record can't be skipped.
 """
 
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 from anthropic import AsyncAnthropic
 
 from agenx.config import Settings
 from agenx.llm.pricing import HAIKU, SONNET
 from agenx.llm.tracing import TracedProvider, build_tracing_client
-from agenx.llm.wrapper import LLMProvider, LLMProviderError, LLMWrapper, ProviderResult
+from agenx.llm.wrapper import (
+    ChatProviderResult,
+    LLMProvider,
+    LLMProviderError,
+    LLMWrapper,
+    ProviderResult,
+    ToolCall,
+    ToolSpec,
+)
 
 # How hard each model thinks. Thinking tokens are billed as output tokens, so this
 # is a cost lever as much as a quality one. Haiku does the routine work; Sonnet is
@@ -47,6 +55,56 @@ class AnthropicProvider:
             raise LLMProviderError(f"no text in the reply (stop_reason={response.stop_reason})")
         return ProviderResult(
             text=answer,
+            input_tokens=response.usage.input_tokens,
+            output_tokens=response.usage.output_tokens,
+        )
+
+    async def chat(
+        self,
+        *,
+        model: str,
+        messages: list[dict[str, Any]],
+        system: str | None,
+        tools: tuple[ToolSpec, ...],
+        forced_tool: str | None,
+        max_tokens: int,
+    ) -> ChatProviderResult:
+        kwargs: dict[str, Any] = {
+            "model": model,
+            "max_tokens": max_tokens,
+            "messages": messages,
+        }
+        if system is not None:
+            kwargs["system"] = system
+        if tools:
+            kwargs["tools"] = [
+                {"name": t.name, "description": t.description, "input_schema": dict(t.input_schema)}
+                for t in tools
+            ]
+        if forced_tool is not None:
+            kwargs["tool_choice"] = {"type": "tool", "name": forced_tool}
+        else:
+            # NOTE: the API does not allow a forced tool call together with extended
+            # thinking, so the effort setting (which drives thinking) is only sent when
+            # no tool is forced. Not verified against the live API; see story 01.
+            kwargs["output_config"] = {"effort": EFFORT.get(model, "medium")}
+
+        response = await self._client.messages.create(**kwargs)
+        if response.stop_reason == "refusal":
+            raise LLMProviderError("the model declined this request")
+
+        answer = "".join(b.text for b in response.content if b.type == "text")
+        calls = tuple(
+            ToolCall(id=b.id, name=b.name, arguments=dict(b.input))
+            for b in response.content
+            if b.type == "tool_use"
+        )
+        if not answer and not calls:
+            raise LLMProviderError(f"no text in the reply (stop_reason={response.stop_reason})")
+        return ChatProviderResult(
+            text=answer,
+            tool_calls=calls,
+            stop_reason=response.stop_reason,
             input_tokens=response.usage.input_tokens,
             output_tokens=response.usage.output_tokens,
         )

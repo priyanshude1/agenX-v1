@@ -8,6 +8,7 @@ Last updated: 2026-12-26. Update this file at the end of every working session (
 | --- | --- |
 | 0. Skeleton | Done, CI green |
 | 1. Core | **Done.** All code committed and CI green (2026-12-26). Includes encrypted `oauth_tokens` and optional LangSmith tracing (migration 0007). Local run: 109 passed, 1 skipped (opt-in live Claude test), ruff and mypy clean. Remaining gate: the user's own written explanation of stage 1, which Claude corrects |
+| 1.5 Bridge (job module prerequisites) | **In progress.** Stories in `docs/stories/` (01 to 11). Story 01 done (2026-12-26): `LLMWrapper.chat()` with messages, tools, structured output; `AnthropicProvider.chat()`. Next: story 02 (chat tracing) |
 | 2. Expenses | Not started |
 | 3. Capture and Gmail | Not started |
 | 4. Deploy | Not started |
@@ -51,7 +52,8 @@ The requirements doc (written 2026-12-26) is newer and wins over platform spec s
 - The api and worker containers still get the owner `DATABASE_URL`. Switch them to the `agenx_app` login in stage 4.
 - The cap check can overshoot under concurrent calls.
 - Session cookies cannot be revoked individually. `POST /auth/logout` has no CSRF token.
-- The wrapper takes a single `prompt: str`. Agents need multi-turn and tool support.
+- ~~The wrapper takes a single `prompt: str`~~ Fixed by story 01 (`chat()`). Still unverified against the real API: a forced tool call (the provider omits the `effort` setting for it on an assumption). While tracing is on, `chat()` raises "does not support chat" until story 02 teaches `TracedProvider` about it.
+- `tests/test_llm_tracing.py::test_switching_tracing_on_without_a_key_is_a_clear_error` fails whenever `LANGSMITH_API_KEY` is in `.env` (the test does not clear it). Pre-existing test-isolation bug, not caused by story 01; needs its own small fix.
 - The user must back up `TOKEN_ENCRYPTION_KEY`, or stored tokens become unreadable.
 - The dev stack must be started with both compose files, and `postgres-test` must be running for tests (it stops after a reboot).
 - Add a CI check that forbids importing `anthropic` outside `src/agenx/llm/`.
