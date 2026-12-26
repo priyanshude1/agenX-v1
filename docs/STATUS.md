@@ -7,7 +7,7 @@ Last updated: 2026-12-26. Update this file at the end of every working session (
 | Stage | State |
 | --- | --- |
 | 0. Skeleton | Done, CI green |
-| 1. Core | **Code complete.** Last batch (encrypted `oauth_tokens`, optional LangSmith tracing, migration 0007) was written but may not be committed or CI-checked yet. Verified locally: 109 passed, 1 skipped (opt-in live Claude test), ruff and mypy clean |
+| 1. Core | **Done.** All code committed and CI green (2026-12-26). Includes encrypted `oauth_tokens` and optional LangSmith tracing (migration 0007). Local run: 109 passed, 1 skipped (opt-in live Claude test), ruff and mypy clean. Remaining gate: the user's own written explanation of stage 1, which Claude corrects |
 | 2. Expenses | Not started |
 | 3. Capture and Gmail | Not started |
 | 4. Deploy | Not started |
@@ -20,8 +20,7 @@ Google sign-in, users with row-level security and a limited DB login, the usage 
 
 ## Next steps, in order
 
-1. **Close stage 1.**
-   - User runs `pytest -q`, commits and pushes the last batch, confirms CI is green.
+1. **Close stage 1** (code is committed and CI is green; only the explanation gate is left).
    - The user may be creating a LangSmith "Tracing Only" key and putting `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` in `.env`. No trace appears until some module calls `build_llm_wrapper` (stage 2 or later). An opt-in live trace smoke test was offered, and the user has not answered.
    - The user's real account was wiped earlier by a test-isolation bug (now fixed). They must sign in again at `/auth/login`, then get a code from `/docs` (`POST /telegram/link-code`) and send `/link CODE` to the bot.
    - The user writes their own explanation of stage 1 (RLS and limited login, usage wrapper and caps, audit log, Google sign-in, Telegram linking, encrypted tokens, tracing). Claude corrects it.

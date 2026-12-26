@@ -16,9 +16,22 @@ Do not ask the user to re-explain any of this. If something is unclear, check th
 - **At most 3 code files per batch.** The user reads and understands each batch before the next. Never build a whole stage in one shot. Pure deletions or mechanical moves can exceed this if you say so.
 - **Tests first**, then the implementation.
 - **Explain as you go** in simple, concrete terms. Assume no prior Docker, Caddy, FastAPI or async knowledge. Use analogies, small snippets, and traces with real rows. For important concepts give what, why and how. Skip trivia (gitignore, env basics).
-- After each stage the user writes their own explanation and you correct it. That is the stage exit gate.
+- After each stage the user writes their own explanation and you correct it. That is the stage exit gate. Record it in `docs/learnings.md` (paraphrased understanding, then the corrections, no nitpicks, short) and add a section per stage.
 - **The user commits and pushes themselves** and reports "CI passed". Never commit or push unless asked.
 - Before claiming something works, run it and report real output. Report failures and skipped steps honestly.
+
+## Agent workflow (BMAD style)
+
+The main session orchestrates. Subagents live in `.claude/agents/`, commands in `.claude/skills/`. All standing rules above and security rules below apply to every subagent.
+
+- **What and how:** the specs in `docs/specs/` are the requirements and the architecture. There is no separate `docs/prd.md` or `docs/architecture.md`. New features get their own file in `docs/specs/` through `/spec`.
+- **Work queue:** `docs/stories/`, written only for a stage the user has told you to start. One story = one batch: at most 3 code files (tests count).
+- **Loop:** `/build-story` runs developer then tester on one story, then stops so the user can read it. Never chain stories.
+- **Developer:** writes the tests first, then the implementation.
+- **Tester:** does not add or edit files in the repo; throwaway checks go in the system temp folder. Missing tests are reported as a FAIL for the developer to fix.
+- **Done:** every acceptance criterion proven by running it, and the quality bar under Commands is clean.
+- **After a PASS:** the main session updates the story status and `docs/STATUS.md`, explains the batch to the user, and leaves commit and push to them.
+- **Unclear or contradictory spec:** stop and ask. Do not invent features.
 
 ## Security rules (non-negotiable)
 
