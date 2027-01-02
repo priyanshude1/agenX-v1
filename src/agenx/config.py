@@ -1,7 +1,8 @@
 from decimal import Decimal
 from functools import lru_cache
+from typing import Self
 
-from pydantic import SecretStr
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -56,6 +57,15 @@ class Settings(BaseSettings):
     # Spend caps in US dollars (see the usage wrapper).
     user_daily_cap_usd: Decimal = Decimal("0.50")
     global_monthly_cap_usd: Decimal = Decimal("8")
+    # False turns the spend caps off (dev machine only; usage is still recorded).
+    # Refused at startup when environment is "production".
+    caps_enabled: bool = True
+
+    @model_validator(mode="after")
+    def _caps_must_stay_on_in_production(self) -> Self:
+        if self.environment.strip().lower() == "production" and not self.caps_enabled:
+            raise ValueError("CAPS_ENABLED=false is not allowed when ENVIRONMENT=production")
+        return self
 
 
 @lru_cache

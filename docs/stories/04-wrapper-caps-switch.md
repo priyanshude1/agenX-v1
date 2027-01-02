@@ -1,6 +1,6 @@
 # 04 Wrapper can run with caps off (usage still recorded)
 
-Status: todo
+Status: done
 Stage: 1.5 (bridge). Depends on: 01.
 
 ## Goal

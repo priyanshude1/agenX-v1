@@ -150,11 +150,16 @@ class LLMWrapper:
         *,
         user_daily_cap_usd: Decimal,
         global_monthly_cap_usd: Decimal,
+        caps_enforced: bool = True,
     ) -> None:
         # Both caps are required on purpose: a forgotten cap would mean "no limit".
         self._provider = provider
         self._user_daily_cap = user_daily_cap_usd
         self._global_monthly_cap = global_monthly_cap_usd
+        self._caps_enforced = caps_enforced
+        if not caps_enforced:
+            # Once per wrapper (process start), not per call. Usage is still recorded.
+            log.info("LLM spend caps are off; usage is still recorded")
 
     async def call(
         self,
@@ -295,6 +300,8 @@ class LLMWrapper:
             await asyncio.to_thread(flush_fn)
 
     async def _check_caps(self, user_id: UUID) -> None:
+        if not self._caps_enforced:
+            return
         # Cap checks, in one short transaction. The slow provider call must NOT happen
         # inside a transaction: it would hold a database connection open for the wait.
         async with user_session(user_id) as session:

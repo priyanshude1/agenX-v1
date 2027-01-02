@@ -3,20 +3,25 @@
 A FakeProvider stands in for the real model API, so these tests cost nothing.
 """
 
+import logging
 import uuid
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from sqlalchemy import text
 
 from agenx.db import user_session
+from agenx.llm import wrapper as wrapper_module
 from agenx.llm.pricing import HAIKU, SONNET, UnknownModelError, compute_cost
 from agenx.llm.wrapper import (
     BudgetExceeded,
+    ChatProviderResult,
     GlobalBudgetExceeded,
     LLMProviderError,
     LLMWrapper,
     ProviderResult,
+    ToolSpec,
 )
 
 # ---------------------------------------------------------------- pricing ----
@@ -160,3 +165,83 @@ async def test_global_total_is_visible_to_the_app_but_other_rows_still_are_not(
         own = (await session.execute(text("SELECT SUM(cost_usd) FROM llm_usage"))).scalar_one()
     assert total == Decimal("0.000700")  # a + b
     assert own == Decimal("0.000350")  # only a
+
+
+# ------------------------------------------------------- caps switch (off) ----
+
+
+class CapsOffProvider(FakeProvider):
+    """FakeProvider that also has chat(), so chat() can be tested with the caps off."""
+
+    async def chat(
+        self,
+        *,
+        model: str,
+        messages: list[dict[str, Any]],
+        system: str | None,
+        tools: tuple[ToolSpec, ...],
+        forced_tool: str | None,
+        max_tokens: int,
+    ) -> ChatProviderResult:
+        self.models_called.append(model)
+        return ChatProviderResult(
+            text="ok",
+            tool_calls=(),
+            stop_reason="end_turn",
+            input_tokens=self.input_tokens,
+            output_tokens=self.output_tokens,
+        )
+
+
+def make_uncapped(provider: FakeProvider) -> LLMWrapper:
+    # Both caps are zero, so any enforced check would refuse.
+    return LLMWrapper(
+        provider,
+        user_daily_cap_usd=Decimal("0"),
+        global_monthly_cap_usd=Decimal("0"),
+        caps_enforced=False,
+    )
+
+
+async def test_caps_off_call_and_chat_succeed_over_the_cap_and_are_recorded(
+    users: tuple[uuid.UUID, uuid.UUID],
+) -> None:
+    a, _ = users
+    provider = CapsOffProvider(1000, 500)
+    llm = make_uncapped(provider)
+    await llm.call(user_id=a, module="test", prompt="over the cap")
+    await llm.chat(user_id=a, module="test", messages=[{"role": "user", "content": "hi"}])
+    assert len(provider.models_called) == 2
+    assert len(await usage_rows(a)) == 2
+
+
+async def test_caps_off_skips_both_cap_queries(
+    users: tuple[uuid.UUID, uuid.UUID], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    a, _ = users
+    boom = text("SELECT 1/0")  # would raise if either cap query were executed
+    monkeypatch.setattr(wrapper_module, "SPENT_TODAY", boom)
+    monkeypatch.setattr(wrapper_module, "GLOBAL_SPENT_THIS_MONTH", boom)
+    await make_uncapped(FakeProvider()).call(user_id=a, module="test", prompt="hi")
+    assert len(await usage_rows(a)) == 1
+
+
+async def test_caps_are_enforced_by_default(users: tuple[uuid.UUID, uuid.UUID]) -> None:
+    a, _ = users
+    llm = LLMWrapper(
+        FakeProvider(), user_daily_cap_usd=Decimal("0"), global_monthly_cap_usd=BIG_CAP
+    )
+    with pytest.raises(BudgetExceeded):
+        await llm.call(user_id=a, module="test", prompt="hi")
+
+
+async def test_caps_off_is_logged_once_not_per_call(
+    users: tuple[uuid.UUID, uuid.UUID], caplog: pytest.LogCaptureFixture
+) -> None:
+    a, _ = users
+    with caplog.at_level(logging.INFO, logger="agenx.llm.wrapper"):
+        llm = make_uncapped(FakeProvider())
+        await llm.call(user_id=a, module="test", prompt="one")
+        await llm.call(user_id=a, module="test", prompt="two")
+    off = [r for r in caplog.records if "caps are off" in r.getMessage().lower()]
+    assert len(off) == 1

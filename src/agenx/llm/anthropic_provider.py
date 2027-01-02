@@ -126,4 +126,5 @@ def build_llm_wrapper(settings: Settings) -> LLMWrapper:
         provider,
         user_daily_cap_usd=settings.user_daily_cap_usd,
         global_monthly_cap_usd=settings.global_monthly_cap_usd,
+        caps_enforced=settings.caps_enabled,
     )

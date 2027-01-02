@@ -1,6 +1,6 @@
 # 05 CAPS_ENABLED setting and the production guard
 
-Status: todo
+Status: done
 Stage: 1.5 (bridge). Depends on: 04.
 
 ## Goal
