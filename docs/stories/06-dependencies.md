@@ -1,6 +1,6 @@
 # 06 Add the stage 1.5 dependencies
 
-Status: todo
+Status: done
 Stage: 1.5 (bridge). Depends on: nothing code-wise (can be done right after 05; kept here so the lockfile changes in one small step).
 
 ## Goal
