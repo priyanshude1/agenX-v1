@@ -1,6 +1,6 @@
 # 03 Cost attribution columns
 
-Status: todo
+Status: done
 Stage: 1.5 (bridge). Depends on: 01 (and 02 for the shared `chat()` signature).
 
 ## Goal

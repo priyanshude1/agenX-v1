@@ -230,7 +230,12 @@ async def test_a_traced_chat_stores_its_trace_id_and_tags_only_the_hash(
     session = CaptureSession()
     llm = await traced_wrapper(session)
     await llm.chat(
-        user_id=a, module="jobs", messages=TURNS, tools=TOOLS, agent="scorer", application_id="7"
+        user_id=a,
+        module="jobs",
+        messages=TURNS,
+        tools=TOOLS,
+        agent="scorer",
+        application_id=uuid.uuid4(),
     )
     await llm.flush()
     (stored,) = await trace_ids(a)

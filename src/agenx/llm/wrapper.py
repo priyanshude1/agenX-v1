@@ -40,8 +40,10 @@ GLOBAL_SPENT_THIS_MONTH = text("SELECT global_spend_this_month()")
 
 RECORD_USAGE = text(
     "INSERT INTO llm_usage "
-    "(user_id, module, model, input_tokens, output_tokens, cost_usd, trace_id) "
-    "VALUES (:user_id, :module, :model, :input_tokens, :output_tokens, :cost_usd, :trace_id)"
+    "(user_id, module, model, input_tokens, output_tokens, cost_usd, trace_id, "
+    "application_id, agent) "
+    "VALUES (:user_id, :module, :model, :input_tokens, :output_tokens, :cost_usd, :trace_id, "
+    ":application_id, :agent)"
 )
 
 
@@ -163,6 +165,8 @@ class LLMWrapper:
         hard_step: str | None = None,
         max_tokens: int = 1024,
         trace_id: str | None = None,
+        agent: str | None = None,
+        application_id: UUID | None = None,
     ) -> LLMResult:
         # 1. Model policy: Haiku unless the caller names a hard step.
         model = SONNET if hard_step else HAIKU
@@ -188,6 +192,8 @@ class LLMWrapper:
             result.input_tokens,
             result.output_tokens,
             result.trace_id or trace_id,
+            agent,
+            application_id,
         )
         return LLMResult(text=result.text, model=model, cost_usd=cost)
 
@@ -204,7 +210,7 @@ class LLMWrapper:
         max_tokens: int = 1024,
         trace_id: str | None = None,
         agent: str | None = None,
-        application_id: str | None = None,
+        application_id: UUID | None = None,
     ) -> LLMResult:
         """Multi-turn call with optional tools and optional structured (pydantic) output."""
         model = SONNET if hard_step else HAIKU
@@ -236,7 +242,7 @@ class LLMWrapper:
             if agent:
                 meta["agent"] = agent
             if application_id:
-                meta["application_id"] = application_id
+                meta["application_id"] = str(application_id)
             extra["trace_meta"] = meta
         try:
             result: ChatProviderResult = await chat_fn(
@@ -259,6 +265,8 @@ class LLMWrapper:
             result.input_tokens,
             result.output_tokens,
             result.trace_id or trace_id,
+            agent,
+            application_id,
         )
 
         parsed: BaseModel | None = None
@@ -305,6 +313,8 @@ class LLMWrapper:
         input_tokens: int,
         output_tokens: int,
         trace_id: str | None,
+        agent: str | None,
+        application_id: UUID | None,
     ) -> Decimal:
         cost = compute_cost(model, input_tokens, output_tokens)
         async with user_session(user_id) as session:
@@ -318,6 +328,8 @@ class LLMWrapper:
                     "output_tokens": output_tokens,
                     "cost_usd": cost,
                     "trace_id": trace_id,
+                    "application_id": application_id,
+                    "agent": agent,
                 },
             )
         return cost

@@ -105,6 +105,101 @@ async def usage_count(user_id: uuid.UUID) -> int:
 USER_TURN = [{"role": "user", "content": "hello"}]
 
 
+async def attribution_rows(user_id: uuid.UUID) -> list[tuple[Any, Any, Decimal]]:
+    async with user_session(user_id) as session:
+        rows = await session.execute(
+            text("SELECT application_id, agent, cost_usd FROM llm_usage ORDER BY id")
+        )
+        return [(r[0], r[1], r[2]) for r in rows]
+
+
+async def test_call_and_chat_store_application_and_agent(
+    users: tuple[uuid.UUID, uuid.UUID],
+) -> None:
+    a, _ = users
+    app_id = uuid.uuid4()
+    llm = make_llm(FakeChatProvider())
+    await llm.chat(
+        user_id=a, module="jobs", messages=USER_TURN, agent="scorer", application_id=app_id
+    )
+    await make_llm(CompleteOnlyProvider()).call(
+        user_id=a, module="jobs", prompt="hi", agent="writer", application_id=app_id
+    )
+    rows = await attribution_rows(a)
+    assert [(r[0], r[1]) for r in rows] == [(app_id, "scorer"), (app_id, "writer")]
+
+
+async def test_without_attribution_both_columns_are_null(
+    users: tuple[uuid.UUID, uuid.UUID],
+) -> None:
+    a, _ = users
+    llm = make_llm(FakeChatProvider())
+    await llm.chat(user_id=a, module="test", messages=USER_TURN)
+    await make_llm(CompleteOnlyProvider()).call(user_id=a, module="test", prompt="hi")
+    assert [(r[0], r[1]) for r in await attribution_rows(a)] == [(None, None), (None, None)]
+
+
+async def test_another_user_cannot_see_attributed_rows(
+    users: tuple[uuid.UUID, uuid.UUID],
+) -> None:
+    a, b = users
+    app_id = uuid.uuid4()
+    await make_llm(FakeChatProvider()).chat(
+        user_id=a, module="jobs", messages=USER_TURN, agent="scorer", application_id=app_id
+    )
+    async with user_session(b) as session:
+        seen = (
+            await session.execute(
+                text("SELECT count(*) FROM llm_usage WHERE application_id = :app"),
+                {"app": app_id},
+            )
+        ).scalar_one()
+    assert seen == 0
+
+
+async def test_cost_per_application_adds_up_to_the_attributed_total(
+    users: tuple[uuid.UUID, uuid.UUID],
+) -> None:
+    a, _ = users
+    one, two = uuid.uuid4(), uuid.uuid4()
+    llm = make_llm(FakeChatProvider())
+    for app_id in (one, one, two, None):
+        await llm.chat(
+            user_id=a, module="jobs", messages=USER_TURN, agent="scorer", application_id=app_id
+        )
+    async with user_session(a) as session:
+        per_app = (
+            await session.execute(
+                text(
+                    "SELECT application_id, SUM(cost_usd) FROM llm_usage "
+                    "WHERE application_id IS NOT NULL GROUP BY application_id"
+                )
+            )
+        ).all()
+        attributed = (
+            await session.execute(
+                text("SELECT SUM(cost_usd) FROM llm_usage WHERE application_id IS NOT NULL")
+            )
+        ).scalar_one()
+    assert {r[0]: r[1] for r in per_app} == {one: Decimal("0.0007"), two: Decimal("0.00035")}
+    assert sum(r[1] for r in per_app) == attributed == Decimal("0.00105")
+
+
+async def test_rows_written_before_the_columns_existed_stay_readable(
+    users: tuple[uuid.UUID, uuid.UUID],
+) -> None:
+    a, _ = users
+    async with user_session(a) as session:
+        await session.execute(
+            text(
+                "INSERT INTO llm_usage (user_id, module, model, input_tokens, output_tokens, "
+                "cost_usd) VALUES (:u, 'old', 'm', 1, 1, 0.001)"
+            ),
+            {"u": a},
+        )
+    assert [(r[0], r[1]) for r in await attribution_rows(a)] == [(None, None)]
+
+
 async def test_chat_returns_text_and_records_cost(users: tuple[uuid.UUID, uuid.UUID]) -> None:
     a, _ = users
     result = await make_llm(FakeChatProvider(reply_text="hi there")).chat(

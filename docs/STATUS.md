@@ -8,7 +8,7 @@ Last updated: 2026-12-26. Update this file at the end of every working session (
 | --- | --- |
 | 0. Skeleton | Done, CI green |
 | 1. Core | **Done.** All code committed and CI green (2026-12-26). Includes encrypted `oauth_tokens` and optional LangSmith tracing (migration 0007). Local run: 109 passed, 1 skipped (opt-in live Claude test), ruff and mypy clean. Remaining gate: the user's own written explanation of stage 1, which Claude corrects |
-| 1.5 Bridge (job module prerequisites) | **In progress.** Stories in `docs/stories/` (01 to 11). Story 01 done (2026-12-26): `LLMWrapper.chat()` with messages, tools, structured output; `AnthropicProvider.chat()`. Story 02 done (2027-01-02): `TracedProvider.chat()`/`flush()`, trace id stored in `llm_usage.trace_id`, tags with hashed user id. Next: story 03 (cost attribution) |
+| 1.5 Bridge (job module prerequisites) | **In progress.** Stories in `docs/stories/` (01 to 11). Story 01 done (2026-12-26): `LLMWrapper.chat()` with messages, tools, structured output; `AnthropicProvider.chat()`. Story 02 done (2027-01-02): `TracedProvider.chat()`/`flush()`, trace id stored in `llm_usage.trace_id`, tags with hashed user id. Story 03 done (2027-01-02): migration 0008 adds `application_id` and `agent` to `llm_usage`; `call()` and `chat()` record both. Next: story 04 (caps switch) |
 | 2. Expenses | Not started |
 | 3. Capture and Gmail | Not started |
 | 4. Deploy | Not started |
