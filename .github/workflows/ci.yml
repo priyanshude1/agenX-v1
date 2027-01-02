@@ -43,6 +43,13 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --frozen
       - run: uv run pytest -v
+      - run: uv run pytest -v
+        if: github.event_name != 'push'
+      - run: uv run pytest -v -rs
+        if: github.event_name == 'push'
+        env:
+          RUN_LIVE_LLM: "1"
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
   build:
     runs-on: ubuntu-latest

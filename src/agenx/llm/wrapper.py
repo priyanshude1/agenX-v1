@@ -9,6 +9,8 @@ Every model call in the platform goes through LLMWrapper.call(). It:
 No module imports a provider directly, so none can skip the cap or the record.
 """
 
+import asyncio
+import hashlib
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -43,6 +45,11 @@ RECORD_USAGE = text(
 )
 
 
+def user_hash(user_id: UUID) -> str:
+    """A short one-way tag for a user, safe to put in third-party traces."""
+    return hashlib.sha256(str(user_id).encode()).hexdigest()[:12]
+
+
 @dataclass(frozen=True)
 class ProviderResult:
     """What a provider hands back: the text and how many tokens it used."""
@@ -50,6 +57,7 @@ class ProviderResult:
     text: str
     input_tokens: int
     output_tokens: int
+    trace_id: str | None = None  # set by a tracing provider; stored in llm_usage
 
 
 @dataclass(frozen=True)
@@ -79,6 +87,7 @@ class ChatProviderResult:
     stop_reason: str | None
     input_tokens: int
     output_tokens: int
+    trace_id: str | None = None  # set by a tracing provider; stored in llm_usage
 
 
 @dataclass(frozen=True)
@@ -173,7 +182,12 @@ class LLMWrapper:
 
         # 4. Price it and record it.
         cost = await self._record(
-            user_id, module, model, result.input_tokens, result.output_tokens, trace_id
+            user_id,
+            module,
+            model,
+            result.input_tokens,
+            result.output_tokens,
+            result.trace_id or trace_id,
         )
         return LLMResult(text=result.text, model=model, cost_usd=cost)
 
@@ -189,6 +203,8 @@ class LLMWrapper:
         hard_step: str | None = None,
         max_tokens: int = 1024,
         trace_id: str | None = None,
+        agent: str | None = None,
+        application_id: str | None = None,
     ) -> LLMResult:
         """Multi-turn call with optional tools and optional structured (pydantic) output."""
         model = SONNET if hard_step else HAIKU
@@ -213,6 +229,15 @@ class LLMWrapper:
         chat_fn = getattr(self._provider, "chat", None)
         if chat_fn is None:
             raise LLMProviderError("this provider does not support chat")
+        extra: dict[str, Any] = {}
+        if getattr(self._provider, "accepts_trace_meta", False):
+            # Only tracing providers take tags; plain providers keep the old signature.
+            meta = {"module": module, "user_hash": user_hash(user_id)}
+            if agent:
+                meta["agent"] = agent
+            if application_id:
+                meta["application_id"] = application_id
+            extra["trace_meta"] = meta
         try:
             result: ChatProviderResult = await chat_fn(
                 model=model,
@@ -221,13 +246,19 @@ class LLMWrapper:
                 tools=tools,
                 forced_tool=forced_tool,
                 max_tokens=max_tokens,
+                **extra,
             )
         except Exception as exc:
             raise LLMProviderError(f"{type(exc).__name__} from provider") from exc
 
         # Record first: the tokens are spent even if the answer turns out unusable.
         cost = await self._record(
-            user_id, module, model, result.input_tokens, result.output_tokens, trace_id
+            user_id,
+            module,
+            model,
+            result.input_tokens,
+            result.output_tokens,
+            result.trace_id or trace_id,
         )
 
         parsed: BaseModel | None = None
@@ -248,6 +279,12 @@ class LLMWrapper:
             stop_reason=result.stop_reason,
             parsed=parsed,
         )
+
+    async def flush(self) -> None:
+        """Send any queued traces now (call before a short-lived process exits)."""
+        flush_fn = getattr(self._provider, "flush", None)
+        if flush_fn is not None:
+            await asyncio.to_thread(flush_fn)
 
     async def _check_caps(self, user_id: UUID) -> None:
         # Cap checks, in one short transaction. The slow provider call must NOT happen

@@ -1,6 +1,6 @@
 # 02 Tracing for chat calls, trace ids, flush
 
-Status: todo
+Status: done
 Stage: 1.5 (bridge). Depends on: 01.
 
 ## Goal
