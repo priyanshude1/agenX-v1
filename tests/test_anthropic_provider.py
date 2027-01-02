@@ -80,6 +80,7 @@ def _settings(**overrides: Any) -> Settings:
         "database_url": "x",
         "app_database_url": "x",
         "redis_url": "x",
+        "anthropic_api_key": None,  # live CI exports the real key; these tests must ignore it
         "_env_file": None,
     }
     return Settings(**{**base, **overrides})

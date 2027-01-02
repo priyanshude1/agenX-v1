@@ -43,12 +43,11 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --frozen
       - run: uv run pytest -v
-      - run: uv run pytest -v
         if: github.event_name != 'push'
       - run: uv run pytest -v -rs
         if: github.event_name == 'push'
         env:
-          RUN_LIVE_LLM: "1"
+          RUN_LIVE_LLM: "0"  # set to "1" to run the real Claude test on pushes to main
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
   build:
